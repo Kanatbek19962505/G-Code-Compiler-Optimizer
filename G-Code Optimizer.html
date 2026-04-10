@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>G-Code Optimizer | Black Sky V2</title>
+    <style>
+        /* --- BRAND COLORS --- */
+        :root {
+            --bg-dark: #121212;
+            --brand-lime: #afca0b;
+            --brand-orange: #f6a316;
+            --text-light: #ededed;
+            --panel-bg: #212121;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            margin: 0;
+            font-family: sans-serif;
+            color: var(--text-light);
+            overflow-x: hidden;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            height: 100vh;
+            box-sizing: border-box;
+        }
+
+        /* --- SPLASH SCREEN STYLES --- */
+        #splashScreen {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            width: 100vw;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 100;
+            background-color: var(--bg-dark);
+            transition: opacity 0.5s ease-out;
+        }
+
+        #startBtn {
+            padding: 15px 40px;
+            font-size: 20px;
+            font-weight: bold;
+            color: var(--bg-dark);
+            background-color: var(--brand-lime);
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: transform 0.2s, background-color 0.2s, box-shadow 0.2s;
+            position: absolute;
+            z-index: 10;
+            letter-spacing: 2px;
+        }
+
+        #startBtn:hover {
+            transform: scale(1.05);
+            background-color: var(--brand-orange);
+            box-shadow: 0 0 20px rgba(246, 163, 22, 0.4);
+        }
+
+        #logoSvg { max-width: 90%; max-height: 90vh; }
+        svg path, svg circle { transform-box: fill-box; transform-origin: center; opacity: 0; }
+
+        @keyframes fadeAndScale {
+            0% { opacity: 0; transform: scale(0.8) translateY(20px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        @keyframes popIn {
+            0% { opacity: 0; transform: scale(0); }
+            70% { opacity: 1; transform: scale(1.3); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.2); fill: #fff; }
+        }
+
+        .is-animated path.cls-1 { animation: fadeAndScale 1s ease-out forwards; animation-delay: 0.2s; }
+        .is-animated path.cls-2 { animation: fadeAndScale 1s ease-out forwards; animation-delay: 0.6s; }
+        .is-animated path.cls-3 { animation: fadeAndScale 1s ease-out forwards; animation-delay: 1.5s; }        
+        .is-animated path.cls-1:last-of-type { animation: fadeAndScale 1s ease-out forwards; animation-delay: 1.7s !important; }
+        .is-animated circle { animation: popIn 0.5s ease-out forwards, pulse 3s infinite ease-in-out; }
+        .is-animated circle:nth-of-type(1) { animation-delay: 0.8s, 2.0s; }
+        .is-animated circle:nth-of-type(2) { animation-delay: 0.9s, 2.1s; }
+        .is-animated circle:nth-of-type(3) { animation-delay: 1.0s, 2.2s; }
+        .is-animated circle:nth-of-type(4) { animation-delay: 1.1s, 2.3s; }
+        .is-animated circle:nth-of-type(5) { animation-delay: 1.2s, 2.4s; }
+        .is-animated circle:nth-of-type(6) { animation-delay: 1.3s, 2.5s; }
+        .is-animated circle:nth-of-type(7) { animation-delay: 1.4s, 2.6s; }
+        .is-animated circle:nth-of-type(8) { animation-delay: 1.5s, 2.7s; }
+        .is-animated circle:nth-of-type(n+9) { animation-delay: 1.6s, 2.8s; }
+
+        /* --- MAIN APP STYLES --- */
+        #mainApp {
+            display: none;
+            flex-direction: column;
+            gap: 15px;
+            padding: 20px;
+            height: 100vh;
+            box-sizing: border-box;
+            opacity: 0;
+            animation: fadeInApp 1s ease-in forwards;
+        }
+
+        @keyframes fadeInApp { from { opacity: 0; } to { opacity: 1; } }
+
+        .header { display: flex; justify-content: space-between; align-items: center; }
+        h1 { margin: 0; color: var(--brand-lime); font-weight: normal; letter-spacing: 1px; display: flex; align-items: baseline; gap: 10px;}
+        .badge { font-size: 12px; background: var(--brand-orange); color: #000; padding: 2px 8px; border-radius: 12px; font-weight: bold;}
+
+        .dev-btn {
+            background-color: transparent;
+            color: var(--brand-orange);
+            border: 2px solid var(--brand-orange);
+            padding: 8px 16px;
+            border-radius: 20px;
+            text-decoration: none;
+            font-weight: bold;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .dev-btn:hover { background-color: var(--brand-orange); color: var(--bg-dark); transform: scale(1.05); }
+
+        .settings {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            background: var(--panel-bg);
+            padding: 15px 20px;
+            border-radius: 10px;
+            align-items: flex-end;
+            border-left: 4px solid var(--brand-lime);
+        }
+        
+        .settings label { font-size: 13px; color: #aaa; display: flex; flex-direction: column; gap: 5px; }
+        .settings input[type="number"] {
+            padding: 8px;
+            border: 1px solid #444;
+            background: var(--bg-dark);
+            color: var(--text-light);
+            border-radius: 5px;
+            outline: none;
+            font-family: monospace;
+            font-size: 14px;
+            width: 100px;
+        }
+        .settings input[type="number"]:focus { border-color: var(--brand-lime); }
+        input[type="file"] { display: none; }
+
+        .btn {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 13px;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            height: 36px;
+        }
+        .btn:active { transform: scale(0.95); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        
+        .btn-load { background-color: #333; color: white; border: 1px solid #555; }
+        .btn-load:hover { background-color: #444; border-color: var(--text-light); }
+        .btn-opt { background-color: var(--brand-lime); color: var(--bg-dark); }
+        .btn-opt:hover { background-color: #c4e30b; box-shadow: 0 0 10px rgba(175, 202, 11, 0.4); }
+        .btn-export { background-color: var(--brand-orange); color: var(--bg-dark); }
+        .btn-export:hover:not(:disabled) { background-color: #ffa91a; box-shadow: 0 0 10px rgba(246, 163, 22, 0.4); }
+
+        /* --- DASHBOARD ANALYZER --- */
+        .dashboard {
+            display: flex;
+            gap: 15px;
+            background: #1a1a1a;
+            padding: 15px;
+            border-radius: 10px;
+            border: 1px solid #333;
+        }
+        .stat-box {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            padding: 10px;
+            background: var(--panel-bg);
+            border-radius: 8px;
+            border-bottom: 3px solid var(--text-muted);
+        }
+        .stat-box.time { border-color: #7f5af0; }
+        .stat-box.rapid { border-color: #ef476f; }
+        .stat-box.cut { border-color: var(--brand-lime); }
+        
+        .stat-title { font-size: 11px; color: #888; text-transform: uppercase; font-weight: bold; letter-spacing: 1px;}
+        .stat-value { font-size: 18px; font-weight: bold; color: var(--text-light); font-family: monospace; }
+        .stat-sub { font-size: 11px; color: #666; }
+
+        .workspace { display: flex; gap: 20px; flex: 1; min-height: 0; }
+        .panel { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+        .panel label { font-weight: bold; color: var(--brand-orange); letter-spacing: 1px; font-size: 14px;}
+        
+        textarea {
+            flex: 1;
+            background: var(--panel-bg);
+            color: var(--text-light);
+            border: 1px solid #333;
+            padding: 15px;
+            border-radius: 10px;
+            font-family: 'Consolas', monospace;
+            font-size: 13px;
+            resize: none;
+            outline: none;
+            white-space: pre;
+        }
+        textarea:focus { border-color: var(--brand-lime); }
+    </style>
+</head>
+<body>
+
+    <div id="splashScreen">
+        <button id="startBtn">START</button>
+        <svg xmlns="http://www.w3.org/2000/svg" id="logoSvg" viewBox="0 0 596.57 841.89">
+            <defs><style>.cls-1{fill:#afca0b}.cls-2{fill:#f6a316}.cls-3{fill:#ededed}</style></defs>
+            <path d="M0 0h596.57v841.89H0z" style="fill:#212121"/>
+            <path d="m143.655 436.053 308.236-177.96.995 1.723-308.236 177.96z" class="cls-1"/>
+            <path d="m143.667 259.78.995-1.724 308.236 177.96-.995 1.723z" class="cls-1"/>
+            <path d="M297.29 169.94h1.99v355.92h-1.99z" class="cls-1"/>
+            <path d="M298.29 476.33 186.52 411.8V282.74l111.77-64.53 111.77 64.53V411.8zm-109.12-66.06 109.12 63 109.12-63v-126l-109.12-63-109.12 63z" class="cls-2"/>
+            <path d="m298.29 409.31-53.73-31.02v-62.04l53.73-31.02 53.73 31.02v62.04zm-51.08-32.55 51.08 29.49 51.08-29.49v-58.98l-51.08-29.49-51.08 29.49z" class="cls-2"/>
+            <circle cx="298.29" cy="347.27" r="8.44" class="cls-1"/>
+            <circle cx="298.29" cy="169.94" r="6.98" class="cls-1"/>
+            <circle cx="298.29" cy="525.86" r="4.19" class="cls-1"/>
+            <circle cx="452.41" cy="258.92" r="4.19" class="cls-1"/>
+            <circle cx="452.41" cy="436.88" r="6.98" class="cls-1"/>
+            <circle cx="144.17" cy="258.92" r="4.19" class="cls-1"/>
+            <circle cx="144.17" cy="436.88" r="6.98" class="cls-1"/>
+            <circle cx="298.29" cy="220.18" r="5" class="cls-1"/>
+            <circle cx="298.29" cy="474.83" r="3" class="cls-1"/>
+            <circle cx="408.56" cy="283.84" r="3" class="cls-1"/>
+            <circle cx="408.56" cy="411.17" r="5" class="cls-1"/>
+            <circle cx="188.02" cy="283.84" r="4.28" class="cls-1"/>
+            <circle cx="188.02" cy="411.17" r="5" class="cls-1"/>
+            <circle cx="298.29" cy="286.76" r="4.6" class="cls-2"/>
+            <circle cx="298.29" cy="407.78" r="6.14" class="cls-2"/>
+            <circle cx="350.69" cy="317.03" r="6.14" class="cls-2"/>
+            <circle cx="350.69" cy="377.59" r="4.6" class="cls-2"/>
+            <circle cx="245.88" cy="317.03" r="6.14" class="cls-2"/>
+            <circle cx="245.88" cy="377.59" r="4.6" class="cls-2"/>
+            <path d="M178.73 651.53h-6.64v-22.34h-21.28v22.34h-6.64v-51.32h34.57v51.32Zm-27.92-28.99h21.28v-15.7h-21.28zM223.42 651.53h-34.57V600.2h6.64v44.68h27.93zM233.53 622.54h23.4v6.64h-23.4zM301.61 651.53h-34.57v-23.4h6.64v16.75h21.28v-38.04h-27.92v-6.64h34.57zM311.72 600.2h6.64v51.32h-6.64zM363.04 651.53h-34.57v-51.32h34.57zm-27.92-6.65h21.28v-15.7h-21.28zm0-22.34h21.28v-15.7h-21.28zM407.73 651.53h-6.64v-22.34h-21.28v22.34h-6.64v-51.32h34.57v51.32Zm-27.93-28.99h21.28v-15.7H379.8zM452.41 651.53h-34.57V600.2h6.64v44.68h27.93z" class="cls-3"/>
+            <path d="M144.17 678.76v-10.29h2.08v10.29zM153.03 678.76v-10.29h2.02l4.21 6.87v-6.87h1.93v10.29h-2.08l-4.15-6.71v6.71zM170.48 678.76v-8.54h-3.05v-1.74h8.17v1.74h-3.04v8.54zM181.73 678.76v-10.29h7.63v1.74h-5.55v2.28h5.16v1.73h-5.16v2.8h5.75v1.73h-7.82ZM196.1 678.76v-10.29h4.37c1.1 0 1.9.09 2.4.28s.9.51 1.2.99q.45.705.45 1.62c0 .77-.23 1.41-.68 1.91s-1.13.82-2.03.95c.45.26.82.55 1.11.86s.69.87 1.18 1.67l1.26 2.01h-2.48l-1.5-2.24c-.53-.8-.9-1.3-1.09-1.51-.2-.21-.4-.35-.62-.43s-.57-.12-1.05-.12h-.42v4.29h-2.08Zm2.08-5.94h1.54c1 0 1.62-.04 1.87-.13.25-.08.44-.23.58-.44s.21-.46.21-.77c0-.35-.09-.63-.28-.84s-.45-.35-.78-.4c-.17-.02-.67-.04-1.52-.04h-1.62v2.61ZM211.28 678.76v-10.29h2.02l4.21 6.87v-6.87h1.93v10.29h-2.08l-4.15-6.71v6.71zM235.69 678.76h-2.26l-.9-2.34h-4.11l-.85 2.34h-2.2l4.01-10.29h2.2l4.12 10.29Zm-3.82-4.07-1.42-3.82-1.39 3.82zM242.83 678.76v-8.54h-3.05v-1.74h8.17v1.74h-3.04v8.54zM254.01 678.76v-10.29h2.08v10.29zM262.43 673.68c0-1.05.16-1.93.47-2.64q.345-.78.96-1.41c.4-.42.85-.72 1.33-.93.64-.27 1.38-.41 2.22-.41 1.52 0 2.73.47 3.64 1.41s1.36 2.25 1.36 3.92-.45 2.96-1.35 3.9-2.11 1.41-3.62 1.41-2.75-.47-3.65-1.4-1.35-2.22-1.35-3.85Zm2.14-.07c0 1.16.27 2.05.81 2.65s1.22.9 2.05.9 1.51-.3 2.04-.89c.53-.6.8-1.49.8-2.68s-.26-2.06-.77-2.64c-.52-.58-1.2-.87-2.06-.87s-1.55.29-2.07.88-.79 1.47-.79 2.66ZM278.83 678.76v-10.29h2.02l4.21 6.87v-6.87h1.93v10.29h-2.08l-4.15-6.71v6.71zM303.25 678.76h-2.26l-.9-2.34h-4.11l-.85 2.34h-2.2l4.01-10.29h2.2l4.12 10.29Zm-3.82-4.07-1.42-3.82-1.39 3.82zM309.19 678.76v-10.2h2.08v8.47h5.16v1.73zM333.53 678.76v-8.54h-3.05v-1.74h8.17v1.74h-3.04v8.54zM344.78 678.76v-10.29h7.63v1.74h-5.55v2.28h5.16v1.73h-5.16v2.8h5.75v1.73h-7.82ZM365.73 674.98l2.01.64c-.31 1.12-.82 1.96-1.54 2.5-.72.55-1.63.82-2.73.82-1.37 0-2.49-.47-3.37-1.4s-1.32-2.21-1.32-3.83c0-1.71.44-3.04 1.33-3.99.88-.95 2.05-1.42 3.49-1.42 1.26 0 2.28.37 3.07 1.12q.705.66 1.05 1.89l-2.06.49c-.12-.53-.37-.95-.76-1.26s-.86-.46-1.41-.46c-.76 0-1.38.27-1.86.82-.47.55-.71 1.43-.71 2.66 0 1.3.23 2.23.7 2.78s1.08.83 1.82.83c.55 0 1.03-.18 1.42-.53.4-.35.68-.9.86-1.66ZM374.31 678.76v-10.29h2.08v4.05h4.07v-4.05h2.08v10.29h-2.08v-4.5h-4.07v4.5zM404.82 674.98l2.01.64c-.31 1.12-.82 1.96-1.54 2.5-.72.55-1.63.82-2.73.82-1.37 0-2.49-.47-3.37-1.4s-1.32-2.21-1.32-3.83c0-1.71.44-3.04 1.33-3.99.88-.95 2.05-1.42 3.49-1.42 1.26 0 2.28.37 3.07 1.12q.705.66 1.05 1.89l-2.06.49c-.12-.53-.37-.95-.76-1.26s-.86-.46-1.41-.46c-.76 0-1.38.27-1.86.82-.47.55-.71 1.43-.71 2.66 0 1.3.23 2.23.7 2.78s1.08.83 1.82.83c.55 0 1.03-.18 1.42-.53.4-.35.68-.9.86-1.66ZM412.98 673.68c0-1.05.16-1.93.47-2.64q.345-.78.96-1.41c.4-.42.85-.72 1.33-.93.64-.27 1.38-.41 2.22-.41 1.52 0 2.73.47 3.64 1.41s1.36 2.25 1.36 3.92-.45 2.96-1.35 3.9-2.11 1.41-3.62 1.41-2.75-.47-3.65-1.4-1.35-2.22-1.35-3.85Zm2.14-.07c0 1.16.27 2.05.81 2.65s1.22.9 2.05.9 1.51-.3 2.04-.89c.53-.6.8-1.49.8-2.68s-.26-2.06-.77-2.64c-.52-.58-1.2-.87-2.06-.87s-1.55.29-2.07.88-.79 1.47-.79 2.66ZM429.37 678.76v-10.29h4.37c1.1 0 1.9.09 2.4.28s.9.51 1.2.99q.45.705.45 1.62c0 .77-.23 1.41-.68 1.91s-1.13.82-2.03.95c.45.26.82.55 1.11.86s.69.87 1.18 1.67l1.26 2.01h-2.48l-1.5-2.24c-.53-.8-.9-1.3-1.09-1.51-.2-.21-.4-.35-.62-.43s-.57-.12-1.05-.12h-.42v4.29h-2.08Zm2.08-5.94h1.54c1 0 1.62-.04 1.87-.13.25-.08.44-.23.58-.44s.21-.46.21-.77c0-.35-.09-.63-.28-.84s-.45-.35-.78-.4c-.17-.02-.67-.04-1.52-.04h-1.62v2.61ZM444.53 678.76v-10.29h3.33c1.26 0 2.09.05 2.47.15.59.15 1.08.49 1.48 1.01s.6 1.18.6 2c0 .63-.12 1.16-.34 1.59-.23.43-.52.77-.87 1.01-.35.25-.71.41-1.08.49-.5.1-1.21.15-2.15.15h-1.35v3.88h-2.08Zm2.07-8.55v2.92h1.14c.82 0 1.37-.05 1.64-.16s.49-.28.65-.5c.16-.23.23-.5.23-.8q0-.555-.33-.93c-.22-.24-.5-.39-.84-.46-.25-.05-.75-.07-1.49-.07z" class="cls-1"/>
+        </svg>
+    </div>
+
+    <div id="mainApp">
+        <div class="header">
+            <h1>G-Code Optimizer <span class="badge">V2.0 Engine</span></h1>
+            <a href="https://t.me/Black_sky_s3" target="_blank" class="dev-btn">
+                Contact @Black_sky_s3
+            </a>
+        </div>
+
+        <div class="settings">
+            <label>
+                Max Feed (F)
+                <input type="number" id="maxFeedrate" value="2000">
+            </label>
+            <label title="Ignore movements smaller than this (mm)">
+                Micro-move Tol.
+                <input type="number" id="tolerance" value="0.005" step="0.001">
+            </label>
+            <label>
+                Precision
+                <input type="number" id="precision" value="3" min="0" max="5">
+            </label>
+            
+            <label for="fileInput" class="btn btn-load">📁 Load File</label>
+            <input type="file" id="fileInput" accept=".gcode,.nc,.txt" onchange="handleFileUpload(event)">
+
+            <button class="btn btn-opt" onclick="compileGCode()">⚡ Run Engine</button>
+            <button class="btn btn-export" onclick="exportGCode()" id="exportBtn" disabled>💾 Export</button>
+        </div>
+
+        <div class="dashboard">
+            <div class="stat-box time">
+                <span class="stat-title">Est. Machining Time</span>
+                <span class="stat-value" id="statTime">00:00:00</span>
+                <span class="stat-sub">Based on feedrates</span>
+            </div>
+            <div class="stat-box rapid">
+                <span class="stat-title">Rapid Moves (G0)</span>
+                <span class="stat-value" id="statRapidDist">0 mm</span>
+                <span class="stat-sub" id="statRapidCount">0 commands</span>
+            </div>
+            <div class="stat-box cut">
+                <span class="stat-title">Cutting Moves (G1)</span>
+                <span class="stat-value" id="statCutDist">0 mm</span>
+                <span class="stat-sub" id="statCutCount">0 commands</span>
+            </div>
+            <div class="stat-box">
+                <span class="stat-title">Optimization</span>
+                <span class="stat-value" style="color: var(--brand-lime);" id="statSaved">0% Saved</span>
+                <span class="stat-sub" id="statLinesRemoved">0 lines removed</span>
+            </div>
+        </div>
+
+        <div class="workspace">
+            <div class="panel">
+                <label>Original Path</label>
+                <textarea id="inputGCode" placeholder="Paste G-code here..."></textarea>
+            </div>
+            <div class="panel">
+                <label>Optimized Path</label>
+                <textarea id="outputGCode" readonly></textarea>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. AUDIO & SPLASH LOGIC ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        function playWaterDrop(delaySeconds, startFreq = 600, endFreq = 200) {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(startFreq, audioCtx.currentTime + delaySeconds);
+            osc.frequency.exponentialRampToValueAtTime(endFreq, audioCtx.currentTime + delaySeconds + 0.1);
+            gain.gain.setValueAtTime(0, audioCtx.currentTime + delaySeconds);
+            gain.gain.linearRampToValueAtTime(0.6, audioCtx.currentTime + delaySeconds + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + delaySeconds + 0.1);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(audioCtx.currentTime + delaySeconds);
+            osc.stop(audioCtx.currentTime + delaySeconds + 0.15);
+        }
+
+        function playGrasshopper(delaySeconds) {
+            for(let i = 0; i < 5; i++) {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.value = 4500;
+                let pulseDelay = delaySeconds + (i * 0.035);
+                gain.gain.setValueAtTime(0, audioCtx.currentTime + pulseDelay);
+                gain.gain.linearRampToValueAtTime(0.15, audioCtx.currentTime + pulseDelay + 0.01);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + pulseDelay + 0.03);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(audioCtx.currentTime + pulseDelay);
+                osc.stop(audioCtx.currentTime + pulseDelay + 0.04);
+            }
+        }
+
+        document.getElementById('startBtn').addEventListener('click', function() {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            this.style.display = 'none';
+            document.getElementById('logoSvg').classList.add('is-animated');
+            
+            // Sounds
+            playWaterDrop(0.2, 500, 150);
+            playWaterDrop(0.6, 700, 250);
+            let circleTime = 0.8;
+            for(let i = 0; i < 9; i++) {
+                playGrasshopper(circleTime);
+                circleTime += 0.1;
+            }
+            playWaterDrop(1.5, 900, 300);
+            playWaterDrop(1.6, 600, 200);
+
+            // Transition to main app after animation (3.5 seconds)
+            setTimeout(() => {
+                const splash = document.getElementById('splashScreen');
+                const app = document.getElementById('mainApp');
+                splash.style.opacity = '0';
+                setTimeout(() => {
+                    splash.style.display = 'none';
+                    app.style.display = 'flex';
+                }, 500); 
+            }, 3500);
+        });
+
+        // UI Feedback Sound
+        function playUiSound(freq, type = 'square', duration = 0.1) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        // --- 2. OPTIMIZER LOGIC ---
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                document.getElementById('inputGCode').value = e.target.result;
+                document.getElementById('outputGCode').value = ""; 
+                document.getElementById('exportBtn').disabled = true;
+            };
+            reader.readAsText(file);
+        }
+
+        function exportGCode() {
+            const outputTxt = document.getElementById('outputGCode').value;
+            if (!outputTxt) return;
+            
+            playUiSound(800, 'sine', 0.1); 
+            setTimeout(() => playUiSound(1200, 'sine', 0.15), 100);
+
+            const blob = new Blob([outputTxt], { type: "text/plain" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = "BlackSky_V2_Optimized.gcode";
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function compileGCode() {
+            const inputTxt = document.getElementById('inputGCode').value;
+            const maxF = parseFloat(document.getElementById('maxFeedrate').value);
+            const precision = parseInt(document.getElementById('precision').value);
+            const tolerance = parseFloat(document.getElementById('tolerance').value);
+            const outputArea = document.getElementById('outputGCode');
+
+            if (!inputTxt.trim()) return alert("Please load G-Code first.");
+
+            const lines = inputTxt.split('\n');
+            const optimizedLines = [];
+            
+            // STATE MACHINE
+            let state = {
+                X: 0, Y: 0, Z: 0, F: 1000, 
+                motionMode: 'G0', 
+                isAbsolute: true  
+            };
+
+            // ANALYZER STATS
+            let stats = {
+                g0_dist: 0, g1_dist: 0,
+                g0_count: 0, g1_count: 0,
+                time_minutes: 0,
+                removed_lines: 0
+            };
+
+            let initialSize = new Blob([inputTxt]).size;
+
+            for (let i = 0; i < lines.length; i++) {
+                let line = lines[i].trim();
+                if (!line) continue;
+
+                let codePart = line;
+                let commentPart = "";
+                let commentIndex = line.indexOf(';');
+                if (commentIndex === -1) commentIndex = line.indexOf('('); 
+                
+                if (commentIndex !== -1) {
+                    codePart = line.substring(0, commentIndex).trim();
+                    commentPart = " " + line.substring(commentIndex);
+                }
+
+                if (!codePart) {
+                    optimizedLines.push(line);
+                    continue;
+                }
+
+                const tokens = codePart.toUpperCase().split(/\s+/);
+                
+                if (tokens.includes('G90')) state.isAbsolute = true;
+                if (tokens.includes('G91')) state.isAbsolute = false;
+
+                const firstChar = tokens[0][0];
+                if (['X', 'Y', 'Z', 'F'].includes(firstChar)) {
+                    tokens.unshift(state.motionMode); 
+                }
+
+                const cmd = tokens[0];
+
+                if (['G0', 'G00', 'G1', 'G01'].includes(cmd)) {
+                    const normalizedCmd = (cmd === 'G00' || cmd === 'G0') ? 'G0' : 'G1';
+                    state.motionMode = normalizedCmd; 
+
+                    let oldX = state.X, oldY = state.Y, oldZ = state.Z;
+                    let targetX = state.X, targetY = state.Y, targetZ = state.Z;
+                    let newF = state.F;
+                    let hasMovementArgs = false;
+
+                    tokens.forEach(token => {
+                        const axis = token[0];
+                        const val = parseFloat(token.substring(1));
+                        if (isNaN(val)) return;
+
+                        if (axis === 'F') {
+                            newF = val > maxF ? maxF : val;
+                        } else if (axis === 'X' || axis === 'Y' || axis === 'Z') {
+                            hasMovementArgs = true;
+                            if (state.isAbsolute) {
+                                if (axis === 'X') targetX = val;
+                                if (axis === 'Y') targetY = val;
+                                if (axis === 'Z') targetZ = val;
+                            } else {
+                                if (axis === 'X') targetX += val;
+                                if (axis === 'Y') targetY += val;
+                                if (axis === 'Z') targetZ += val;
+                            }
+                        }
+                    });
+
+                    let dx = targetX - oldX;
+                    let dy = targetY - oldY;
+                    let dz = targetZ - oldZ;
+                    let distance = Math.sqrt(dx*dx + dy*dy + dz*dz);
+
+                    if (hasMovementArgs && distance < tolerance && newF === state.F) {
+                        stats.removed_lines++;
+                        continue;
+                    }
+
+                    if (hasMovementArgs && distance > 0) {
+                        if (normalizedCmd === 'G0') {
+                            stats.g0_dist += distance;
+                            stats.g0_count++;
+                            stats.time_minutes += distance / maxF; 
+                        } else {
+                            stats.g1_dist += distance;
+                            stats.g1_count++;
+                            stats.time_minutes += distance / (newF || 1); 
+                        }
+                    }
+
+                    let newLine = normalizedCmd;
+                    
+                    if (targetX !== state.X) newLine += ` X${targetX.toFixed(precision)}`;
+                    if (targetY !== state.Y) newLine += ` Y${targetY.toFixed(precision)}`;
+                    if (targetZ !== state.Z) newLine += ` Z${targetZ.toFixed(precision)}`;
+                    if (newF !== state.F) newLine += ` F${newF.toFixed(0)}`;
+
+                    state.X = targetX; state.Y = targetY; state.Z = targetZ; state.F = newF;
+
+                    if (newLine !== normalizedCmd) {
+                        optimizedLines.push(newLine + commentPart);
+                    } else if (newF !== state.F) {
+                        optimizedLines.push(newLine + commentPart);
+                    } else {
+                        stats.removed_lines++; 
+                    }
+
+                } else {
+                    if (['G2','G3'].includes(cmd)) state.motionMode = cmd; 
+                    optimizedLines.push(line);
+                }
+            }
+
+            const finalResult = optimizedLines.join('\n');
+            const finalSize = new Blob([finalResult]).size;
+            outputArea.value = finalResult;
+            
+            const savedBytes = initialSize - finalSize;
+            const percentage = initialSize > 0 ? ((savedBytes / initialSize) * 100).toFixed(1) : 0;
+            
+            document.getElementById('statRapidDist').innerText = stats.g0_dist.toFixed(1) + " mm";
+            document.getElementById('statRapidCount').innerText = stats.g0_count + " moves";
+            
+            document.getElementById('statCutDist').innerText = stats.g1_dist.toFixed(1) + " mm";
+            document.getElementById('statCutCount').innerText = stats.g1_count + " moves";
+
+            document.getElementById('statSaved').innerText = `${percentage}% Size Reduced`;
+            document.getElementById('statLinesRemoved').innerText = `${stats.removed_lines} lines optimized`;
+
+            const totalSeconds = Math.round(stats.time_minutes * 60);
+            const hrs = Math.floor(totalSeconds / 3600);
+            const mins = Math.floor((totalSeconds % 3600) / 60);
+            const secs = totalSeconds % 60;
+            document.getElementById('statTime').innerText = 
+                `${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+
+            document.getElementById('exportBtn').disabled = false;
+            
+            playUiSound(400, 'square', 0.1);
+            setTimeout(() => playUiSound(600, 'square', 0.2), 150);
+        }
+    </script>
+</body>
+</html>
